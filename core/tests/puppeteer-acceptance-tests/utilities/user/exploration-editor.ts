@@ -1668,8 +1668,11 @@ export class ExplorationEditor extends BaseUser {
 
     // Update placeholder text.
     if (placeHolderText) {
+      // Wait for the placeholder input to stabilize before entering text.
+      await this.waitForElementToStabilize(inputElements[0]);
+      await this.waitForElementToBeClickable(inputElements[0]);
       await inputElements[0].click({clickCount: 3});
-      await inputElements[0].type(placeHolderText);
+      await this.typeInInputField(inputElements[0], placeHolderText);
       await this.expectElementValueToBe(inputElements[0], placeHolderText);
     }
 
