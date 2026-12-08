@@ -11,10 +11,10 @@ permissions:
   contents: read
 
 jobs:
-  environment-validation:
+  native-arm64-setup:
     if: github.repository == 'SripriyaDevarapalli/oppia'
     runs-on: macos-15
-    timeout-minutes: 20
+    timeout-minutes: 90
 
     steps:
       - name: Checkout diagnostic branch
@@ -23,131 +23,166 @@ jobs:
       - name: Prepare evidence directory
         run: mkdir -p diagnostic-evidence
 
-      - name: Verify macOS environment
+      - name: Verify native macOS environment
         shell: bash
         run: |
           set -euo pipefail
 
           {
-            echo "========== SYSTEM INFORMATION =========="
             date -u
             uname -a
-            uname -m
             sw_vers
-
-            echo
-            echo "========== PROCESSOR =========="
             sysctl -n machdep.cpu.brand_string
             sysctl -n hw.logicalcpu
             sysctl -n hw.physicalcpu
-
-            echo
-            echo "========== MEMORY =========="
             sysctl -n hw.memsize
             vm_stat
             sysctl vm.swapusage
-
-            echo
-            echo "========== STORAGE =========="
             df -h
-
-            echo
-            echo "========== REPOSITORY =========="
             git rev-parse HEAD
-            git status -sb
-
-            echo
-            echo "========== ARCHITECTURE VALIDATION =========="
             test "$(uname -m)" = "arm64"
-
-            echo "ARM64 VALIDATION PASSED"
-
           } 2>&1 | tee diagnostic-evidence/01-system.txt
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12.13'
-          architecture: arm64
-
-      - name: Set up frontend Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '16.13.0'
-          architecture: arm64
-
-      - name: Verify frontend toolchain
+      - name: Install Python 3.12.13 using pyenv
         shell: bash
         run: |
           set -euo pipefail
 
           {
-            echo "========== PYTHON =========="
-            python --version
-            python -c "import platform; print(platform.machine())"
-
-            echo
-            echo "========== NODE =========="
-            node --version
-            npm --version
-            node -p "process.arch"
-            node -p "process.platform"
-
-            echo
-            echo "========== NODE BINARY =========="
-            command -v node
-            file "$(command -v node)"
-
-            echo
-            echo "========== ARCHITECTURE VALIDATION =========="
-            test "$(node -p 'process.arch')" = "arm64"
-
-            echo
-            echo "========== CHROME =========="
-            CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-
-            if [ -x "$CHROME" ]; then
-              "$CHROME" --version
-              file "$CHROME"
-            else
-              echo "Chrome not found at expected path."
+            if ! command -v pyenv >/dev/null; then
+              brew install pyenv
             fi
 
-            echo
-            echo "========== AVAILABLE TOOLS =========="
-            command -v brew || true
-            command -v yarn || true
-            command -v java || true
-            command -v gcloud || true
+            brew install openssl@3 readline sqlite3 xz
 
-          } 2>&1 | tee diagnostic-evidence/02-frontend-toolchain.txt
+            pyenv --version
+            pyenv install --list | grep '3.12.13'
+            pyenv install -s 3.12.13
 
-      - name: Set up Node.js 20
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20.11.1'
-          architecture: arm64
+            PYTHON_ROOT="$(pyenv prefix 3.12.13)"
 
-      - name: Verify secondary Node.js toolchain
+            "$PYTHON_ROOT/bin/python3.12" \
+              -m venv "$RUNNER_TEMP/oppia-venv"
+
+            echo "$RUNNER_TEMP/oppia-venv/bin" >> "$GITHUB_PATH"
+
+            "$RUNNER_TEMP/oppia-venv/bin/python" --version
+
+            "$RUNNER_TEMP/oppia-venv/bin/python" \
+              -c "import platform; assert platform.machine() == 'arm64'; print(platform.machine())"
+
+          } 2>&1 | tee diagnostic-evidence/02-python.txt
+
+      - name: Install native ARM64 Node toolchains
         shell: bash
         run: |
           set -euo pipefail
 
           {
+            TOOLS="$(cd .. && pwd)/oppia_tools"
+            mkdir -p "$TOOLS"
+
+            for VERSION in 16.13.0 20.11.1; do
+
+              ARCHIVE="node-v${VERSION}-darwin-arm64.tar.gz"
+              URL="https://nodejs.org/dist/v${VERSION}"
+
+              cd "$RUNNER_TEMP"
+
+              curl --fail --location --retry 3 \
+                "$URL/$ARCHIVE" -o "$ARCHIVE"
+
+              curl --fail --location --retry 3 \
+                "$URL/SHASUMS256.txt" \
+                -o "SHASUMS256-${VERSION}.txt"
+
+              grep "  $ARCHIVE$" \
+                "SHASUMS256-${VERSION}.txt" \
+                | shasum -a 256 -c -
+
+              mkdir -p "$TOOLS/node-$VERSION"
+
+              tar -xzf "$ARCHIVE" \
+                --strip-components=1 \
+                -C "$TOOLS/node-$VERSION"
+
+              NODE="$TOOLS/node-$VERSION/bin/node"
+
+              "$NODE" --version
+              "$NODE" -p "process.arch"
+              file "$NODE"
+
+              test "$("$NODE" -p 'process.arch')" = "arm64"
+
+            done
+
+            echo "$TOOLS/node-16.13.0/bin" >> "$GITHUB_PATH"
+
+          } 2>&1 | tee "$GITHUB_WORKSPACE/diagnostic-evidence/03-node.txt"
+
+      - name: Verify Python and Chrome
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          {
+            python --version
+            python -m pip --version
+
+            python -c "import ssl, sqlite3, platform; print(ssl.OPENSSL_VERSION); print(sqlite3.sqlite_version); print(platform.machine())"
+
             node --version
-            npm --version
             node -p "process.arch"
-            command -v node
-            file "$(command -v node)"
 
-            test "$(node -p 'process.arch')" = "arm64"
+            CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 
-          } 2>&1 | tee diagnostic-evidence/03-node20.txt
+            test -x "$CHROME"
+            "$CHROME" --version
+            file "$CHROME"
+
+            echo "CHROME_BIN=$CHROME" >> "$GITHUB_ENV"
+
+          } 2>&1 | tee diagnostic-evidence/04-toolchain.txt
+
+      - name: Install Oppia Python development dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          python -u -m scripts.install_python_dev_dependencies \
+            2>&1 | tee diagnostic-evidence/05-python-dev-dependencies.txt
+
+      - name: Install Oppia Python production dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          python -u -m scripts.install_python_prod_dependencies \
+            2>&1 | tee diagnostic-evidence/06-python-prod-dependencies.txt
+
+      - name: Verify installed dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          {
+            python --version
+            python -m pip --version
+            pip-compile --version
+            pip-sync --version
+
+            python -m scripts.run_frontend_tests --help
+
+            git status --short
+            git diff --stat
+            git diff -- requirements.txt requirements_dev.txt
+
+          } 2>&1 | tee diagnostic-evidence/07-dependency-verification.txt
 
       - name: Upload diagnostic evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: issue20485-macos-environment
+          name: issue20485-macos-native-setup
           path: diagnostic-evidence/
           retention-days: 7
