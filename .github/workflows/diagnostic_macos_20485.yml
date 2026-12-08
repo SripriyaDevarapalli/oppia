@@ -1,0 +1,153 @@
+name: Issue 20485 macOS Diagnostic
+
+on:
+  push:
+    branches:
+      - diagnostic-macos-20485
+    paths:
+      - '.github/workflows/diagnostic_macos_20485.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  environment-validation:
+    if: github.repository == 'SripriyaDevarapalli/oppia'
+    runs-on: macos-15
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout diagnostic branch
+        uses: actions/checkout@v4
+
+      - name: Prepare evidence directory
+        run: mkdir -p diagnostic-evidence
+
+      - name: Verify macOS environment
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          {
+            echo "========== SYSTEM INFORMATION =========="
+            date -u
+            uname -a
+            uname -m
+            sw_vers
+
+            echo
+            echo "========== PROCESSOR =========="
+            sysctl -n machdep.cpu.brand_string
+            sysctl -n hw.logicalcpu
+            sysctl -n hw.physicalcpu
+
+            echo
+            echo "========== MEMORY =========="
+            sysctl -n hw.memsize
+            vm_stat
+            sysctl vm.swapusage
+
+            echo
+            echo "========== STORAGE =========="
+            df -h
+
+            echo
+            echo "========== REPOSITORY =========="
+            git rev-parse HEAD
+            git status -sb
+
+            echo
+            echo "========== ARCHITECTURE VALIDATION =========="
+            test "$(uname -m)" = "arm64"
+
+            echo "ARM64 VALIDATION PASSED"
+
+          } 2>&1 | tee diagnostic-evidence/01-system.txt
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12.13'
+          architecture: arm64
+
+      - name: Set up frontend Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '16.13.0'
+          architecture: arm64
+
+      - name: Verify frontend toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          {
+            echo "========== PYTHON =========="
+            python --version
+            python -c "import platform; print(platform.machine())"
+
+            echo
+            echo "========== NODE =========="
+            node --version
+            npm --version
+            node -p "process.arch"
+            node -p "process.platform"
+
+            echo
+            echo "========== NODE BINARY =========="
+            command -v node
+            file "$(command -v node)"
+
+            echo
+            echo "========== ARCHITECTURE VALIDATION =========="
+            test "$(node -p 'process.arch')" = "arm64"
+
+            echo
+            echo "========== CHROME =========="
+            CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+
+            if [ -x "$CHROME" ]; then
+              "$CHROME" --version
+              file "$CHROME"
+            else
+              echo "Chrome not found at expected path."
+            fi
+
+            echo
+            echo "========== AVAILABLE TOOLS =========="
+            command -v brew || true
+            command -v yarn || true
+            command -v java || true
+            command -v gcloud || true
+
+          } 2>&1 | tee diagnostic-evidence/02-frontend-toolchain.txt
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20.11.1'
+          architecture: arm64
+
+      - name: Verify secondary Node.js toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          {
+            node --version
+            npm --version
+            node -p "process.arch"
+            command -v node
+            file "$(command -v node)"
+
+            test "$(node -p 'process.arch')" = "arm64"
+
+          } 2>&1 | tee diagnostic-evidence/03-node20.txt
+
+      - name: Upload diagnostic evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: issue20485-macos-environment
+          path: diagnostic-evidence/
+          retention-days: 7
