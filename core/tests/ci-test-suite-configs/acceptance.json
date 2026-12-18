@@ -782,8 +782,8 @@
     },
     {
       "name": "collection-creator/create-a-collection",
-      "module": "core/tests/puppeteer-acceptance-tests/specs/collection-creator/create-a-collection.spec.ts",
-      "framework": "puppeteer"
+      "module": "core/tests/playwright-acceptance-tests/specs/collection-creator/create-a-collection.spec.ts",
+      "framework": "playwright"
     },
     {
       "name": "logged-in-learner/view-a-collection",

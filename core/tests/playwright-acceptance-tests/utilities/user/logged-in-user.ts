@@ -107,6 +107,10 @@ const filledRatingStarSelector = '.fas.fa-star';
 
 // Learner dashboard selectors.
 const profileDropdown = '.e2e-test-profile-dropdown';
+
+const creatorDashboardMenuLink = '.e2e-test-creator-dashboard-link';
+const creatorDashboardContainerSelector =
+  '.e2e-test-creator-dashboard-container';
 const contributorDashboardMenuLink =
   '.e2e-test-contributor-dashboard-menu-link';
 const contributorDashboardContainerSelector =
@@ -223,6 +227,19 @@ const profileMenuLink = '.e2e-test-profile-link';
 const profileContainerSelector = '.e2e-test-profile-container';
 
 export class LoggedInUser extends BaseUser {
+  /**
+   * Navigates to the Creator Dashboard using the profile dropdown.
+   */
+  async navigateToCreatorDashboardUsingProfileDropdown(): Promise<void> {
+    await this.page.locator(profileDropdown).click();
+    await this.page.locator(creatorDashboardMenuLink).click();
+    await expect(
+      this.page.locator(creatorDashboardContainerSelector)
+    ).toBeVisible();
+
+    showMessage('Creator dashboard opened using the profile dropdown.');
+  }
+
   /**
    * Function to add a goal in the redesigned learner dashboard.
    * @param {string} goal - The goal to add.

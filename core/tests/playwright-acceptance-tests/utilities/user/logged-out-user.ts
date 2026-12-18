@@ -16,7 +16,7 @@
  * @fileoverview Logged-out users utility file.
  */
 
-import {expect, Page} from '@playwright/test';
+import {expect, Page, Locator} from '@playwright/test';
 import {BaseUser} from '../common/playwright-utils';
 import {showMessage} from '../common/show-message';
 import testConstants from '../common/test-constants';
@@ -480,6 +480,40 @@ const blogSuggestedForYouSectionSelector = '.post-to-recommend-section';
 const blogSuggestedForYouHeadingSelector = '.post-to-recommend-section-heading';
 
 export class LoggedOutUser extends BaseUser {
+  /**
+   * Verifies that a collection with the given title is visible
+   * in the community library and returns its enclosing anchor.
+   *
+   * @param collectionTitle - The expected collection title.
+   */
+  async expectCollectionToBeVisibleInLibrary(
+    collectionTitle: string
+  ): Promise<Locator> {
+    const collectionLink = this.page.locator('a[href^="/collection/"]').filter({
+      has: this.page.getByRole('heading', {
+        name: collectionTitle,
+        exact: true,
+        level: 3,
+      }),
+    });
+
+    await expect(collectionLink).toBeVisible();
+
+    await expect(
+      collectionLink.getByRole('heading', {
+        name: collectionTitle,
+        exact: true,
+        level: 3,
+      })
+    ).toBeVisible();
+
+    showMessage(
+      `Collection "${collectionTitle}" is visible in library as expected.`
+    );
+
+    return collectionLink;
+  }
+
   /**
    * Changes the language of the lesson.
    * @param {string} languageCode - The code of the language to change to.

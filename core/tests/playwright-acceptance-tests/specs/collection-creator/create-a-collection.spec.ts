@@ -19,42 +19,46 @@
  * CC.1. Create a collection
  */
 
+import {test} from '@playwright/test';
 import {UserFactory} from '../../utilities/common/user-factory';
 import testConstants from '../../utilities/common/test-constants';
 import {ExplorationEditor} from '../../utilities/user/exploration-editor';
 import {CollectionEditor} from '../../utilities/user/collection-editor';
 import {LoggedOutUser} from '../../utilities/user/logged-out-user';
-import {showMessage} from '../../utilities/common/show-message';
+import {LoggedInUser} from '../../utilities/user/logged-in-user';
 
 const ROLES = testConstants.Roles;
 
-describe('Collection Creator', function () {
-  let collectionEditor: CollectionEditor & ExplorationEditor;
+test.describe('Collection Creator', function () {
+  test.describe.configure({mode: 'serial'});
+
+  // TODO(#26642): Enable mobile testing once Save Draft is accessible.
+  test.skip(
+    process.env.MOBILE === 'true',
+    'Collection editor Save Draft is not visible on mobile (#26642).'
+  );
+
+  let collectionEditor: CollectionEditor & ExplorationEditor & LoggedInUser;
   let explorationCreator: ExplorationEditor;
   let loggedOutUser: LoggedOutUser;
   let firstExplorationId: string;
   let secondExplorationId: string;
   let thirdExplorationId: string;
 
-  beforeAll(async function () {
+  test.beforeAll(async function ({browser}) {
     // Create Users.
     explorationCreator = await UserFactory.createNewUser(
       'explorationCreator',
-      'exploration_creator@example.com'
+      'exploration_creator@example.com',
+      browser
     );
     collectionEditor = await UserFactory.createNewUser(
       'collectionEditor',
       'collection_editor@example.com',
+      browser,
       [ROLES.COLLECTION_EDITOR]
     );
-    loggedOutUser = await UserFactory.createLoggedOutUser();
-
-    // TODO (#26642): Currently, the "Save Draft" button in collection editor isn't visible
-    // once fixed, allow testing for mobile viewport.
-    if (loggedOutUser.isViewportAtMobileWidth()) {
-      showMessage('Skipping the test, check issue #26642');
-      return;
-    }
+    loggedOutUser = await UserFactory.createLoggedOutUser(browser);
 
     // Create 3 explorations: Positive Numbers, Negative Numbers, Whole Numbers.
     await explorationCreator.navigateToCreatorDashboardPage();
@@ -94,17 +98,10 @@ describe('Collection Creator', function () {
         'Algebra'
       );
 
-    await explorationCreator.closeBrowser();
+    await UserFactory.closeBrowserForUser(explorationCreator);
   });
 
-  it('should be able to create a collection and add explorations', async function () {
-    // TODO (#26642): Currently, the "Save Draft" button in collection editor isn't visible
-    // once fixed, allow testing for mobile viewport.
-    if (loggedOutUser.isViewportAtMobileWidth()) {
-      showMessage('Skipping the test, check issue #26642');
-      return;
-    }
-
+  test('should be able to create a collection and add explorations', async function () {
     // Navigate to creator dashboard and create a new collection.
     await collectionEditor.navigateToCreatorDashboardUsingProfileDropdown();
     await collectionEditor.createACollection();
@@ -112,10 +109,7 @@ describe('Collection Creator', function () {
     await collectionEditor.expectToBeOnCollectionEditorPage();
     await collectionEditor.expectAddExplorationInputToBeVisible();
     await collectionEditor.expectCollectionEditorToBeEmpty();
-    await collectionEditor.expectScreenshotToMatch(
-      'emptyCollectionEditor',
-      __dirname
-    );
+    await collectionEditor.expectScreenshotToMatch('emptyCollectionEditor');
 
     // Add Positive Numbers exploration.
     await collectionEditor.addExistingExploration(firstExplorationId);
@@ -160,39 +154,34 @@ describe('Collection Creator', function () {
     ]);
   });
 
-  it('should be able to save and publish the collection draft', async function () {
-    // TODO (#26642): Currently, the "Save Draft" button in collection editor isn't visible
-    // once fixed, allow testing for mobile viewport.
-    if (loggedOutUser.isViewportAtMobileWidth()) {
-      showMessage('Skipping the test, check issue #26642');
-      return;
-    }
-
-    // Save exploration draft.
+  test('should be able to save and publish the collection draft', async function () {
+    // Save collection draft.
     await collectionEditor.saveCollectionDraft();
 
-    await collectionEditor.expectSaveDraftButtonDisabled();
-    await collectionEditor.expectPublishButtonClickable();
+    await collectionEditor.expectCollectionSaveDraftButtonDisabled();
+    await collectionEditor.expectCollectionPublishButtonClickable();
 
-    // Publish the exploration.
+    // Publish the collection.
     await collectionEditor.clickOnPublishCollectionButton();
 
     // Add title, goal, and category.
-    await collectionEditor.setTitle('Test Collection');
-    await collectionEditor.setObjective('End-to-end test for collection');
-    await collectionEditor.setCategory('Algebra');
+    await collectionEditor.setCollectionTitle('Test Collection');
+    await collectionEditor.setCollectionObjective(
+      'End-to-end test for collection'
+    );
+    await collectionEditor.setCollectionCategory('Algebra');
 
-    await collectionEditor.saveChanges();
+    await collectionEditor.saveCollectionChanges();
 
     // Verify "Publish" button is disabled (no unpublished changes).
-    await collectionEditor.expectPublishButtonDisabled();
+    await collectionEditor.expectCollectionPublishButtonDisabled();
 
     // Check community page for the collection.
     await loggedOutUser.navigateToCommunityLibraryOnNavbar();
     await loggedOutUser.expectCollectionToBeVisibleInLibrary('Test Collection');
   });
 
-  afterAll(async function () {
+  test.afterAll(async function () {
     await UserFactory.closeAllBrowsers();
   });
 });
