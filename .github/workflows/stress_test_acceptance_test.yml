@@ -1,3 +1,4 @@
+# Fork-local workflow registration refresh for acceptance stress testing.
 # This workflow is used to run the acceptance tests multiple times.
 # It's not used in the CI, but is used to test the flakiness of an acceptance test.
 
